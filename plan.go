@@ -998,11 +998,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 	// now that every location able to resolve node.__typename is known,
 	// add the saved node.__typename field and fragment spreads to each location
 	for _, typenameLocation := range nodeTypenameLocations {
-		// skip locations that don't have a selection set in this step
-		selection, ok := locationFields[typenameLocation]
-		if !ok {
-			continue
-		}
+		selection := locationFields[typenameLocation]
 		// node.__typename written directly, or inside a ... on Node inline fragment
 		if nodeTypenameField != nil {
 			selection = append(selection, nodeTypenameField)

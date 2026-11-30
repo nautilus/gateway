@@ -2268,6 +2268,8 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 		query               string
 		expectedQueries     map[string][]string
 		expectedRemoteSteps int
+		removeLocation string
+		expectedError string
 	}{
 		{
 			name: "include id and __typename in remote queries - Foo",
@@ -2724,6 +2726,28 @@ fragment Boo on Node {
 `},
 			},
 		},
+		{
+			name: "error when a vanilla field has no location",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		id
+	}
+}`,
+			removeLocation: "Node.id",
+			expectedError:  "could not find location for Node.id",
+		},
+		{
+			name: "error when a inline fragment field has no location",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		... on Qux {
+			name
+		}
+	}
+}`,
+			removeLocation: "Qux.name",
+			expectedError:  "could not find location for Qux.name",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2814,8 +2838,17 @@ fragment Boo on Node {
 			}
 			gateway, err := New(schemas)
 			require.NoError(t, err)
+			// remove the field's location mapping to reproduce the location missing error
+			// this error is a defensive check, likely will not happen
+			if tc.removeLocation != "" {
+				delete(gateway.fieldURLs, tc.removeLocation)
+			}
 
 			plans, err := gateway.GetPlans(&RequestContext{Context: t.Context(), Query: tc.query})
+			if tc.expectedError != "" {
+				require.EqualError(t, err, tc.expectedError)
+				return
+			}
 			require.NoError(t, err)
 			require.Len(t, plans, 1)
 
