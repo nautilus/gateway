@@ -2261,6 +2261,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 		location0 = "url0"
 		location1 = "url1"
 		location2 = "url2"
+		location3 = "url3"
 	)
 	tests := []struct {
 		name                string
@@ -2294,12 +2295,12 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
-		__typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
+		__typename
 	}
 }
 `},
@@ -2310,6 +2311,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 				name
 			}
 		}
+		__typename
 	}
 }
 `},
@@ -2384,12 +2386,12 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
-		__typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
+		__typename
 	}
 }
 `},
@@ -2400,6 +2402,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 				name
 			}
 		}
+		__typename
 	}
 }
 `},
@@ -2429,22 +2432,23 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($showType: Boolean!, $id: ID!) {
 	node(id: $id) {
-		__typename @include(if: $showType)
 		... on Foo {
 			bar {
 				name
 			}
 		}
+		__typename @include(if: $showType)
 	}
 }
 `},
-				location1: {`query ($id: ID!) {
+				location1: {`query ($showType: Boolean!, $id: ID!) {
 	node(id: $id) {
 		... on Foo {
 			baz {
 				name
 			}
 		}
+		__typename @include(if: $showType)
 	}
 }
 `},
@@ -2476,12 +2480,12 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
-		kind: __typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
+		kind: __typename
 	}
 }
 `},
@@ -2492,6 +2496,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 				name
 			}
 		}
+		kind: __typename
 	}
 }
 `},
@@ -2527,14 +2532,12 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
-		... on Node {
-			__typename
-		}
 		... on Foo {
 			bar {
 				name
 			}
 		}
+		__typename
 	}
 }
 `},
@@ -2545,6 +2548,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 				name
 			}
 		}
+		__typename
 	}
 }
 `},
@@ -2570,7 +2574,6 @@ fragment Identity on Node {
 	id
 	__typename
 }`,
-			expectedRemoteSteps: 3, // This *should* be reduced back down to 2. This is a duplicate query, and it seems to only appears because there's a fragment and not because the location is different.
 			expectedQueries: map[string][]string{
 				internalSchemaLocation: {`query ($id: ID!) {
 	node(id: $id) {
@@ -2580,34 +2583,22 @@ fragment Identity on Node {
 }
 fragment Identity on Node {
 	id
-	id
 }
 `},
-				location0: {
-					`query ($id: ID!) {
+				location0: {`query ($id: ID!) {
 	node(id: $id) {
-		... Identity
 		... on Foo {
 			bar {
 				name
 			}
 		}
-	}
-}
-fragment Identity on Node {
-	__typename
-}
-`,
-					`query ($id: ID!) {
-	node(id: $id) {
 		... Identity
 	}
 }
 fragment Identity on Node {
 	__typename
 }
-`,
-				},
+`},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
 		... on Foo {
@@ -2615,7 +2606,11 @@ fragment Identity on Node {
 				name
 			}
 		}
+		... Identity
 	}
+}
+fragment Identity on Node {
+	__typename
 }
 `},
 			},
@@ -2656,12 +2651,12 @@ fragment Boo on Query {
 	}
 }
 fragment Boo on Node {
-	__typename
 	... on Foo {
 		bar {
 			name
 		}
 	}
+	__typename
 }
 `},
 				location1: {`query ($id: ID!) {
@@ -2675,17 +2670,24 @@ fragment Boo on Node {
 			name
 		}
 	}
+	__typename
 }
 `},
 			},
 		},
 		{
-			name: "include id and __typename in remote queries - Qux",
+			name: "include id and __typename in remote queries - Qux, Quux and Corge",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		id
 		__typename
 		... on Qux {
+			name
+		}
+		... on Quux {
+			name
+		}
+		... on Corge {
 			name
 		}
 	}
@@ -2699,17 +2701,24 @@ fragment Boo on Node {
 	}
 }
 `},
-				location0: {`query ($id: ID!) {
-	node(id: $id) {
-		__typename
-	}
-}
-`},
 				location2: {`query ($id: ID!) {
 	node(id: $id) {
 		... on Qux {
 			name
 		}
+		__typename
+	}
+}
+`},
+				location3: {`query ($id: ID!) {
+	node(id: $id) {
+		... on Quux {
+			name
+		}
+		... on Corge {
+			name
+		}
+		__typename
 	}
 }
 `},
@@ -2775,11 +2784,33 @@ fragment Boo on Node {
 
 			`)
 			require.NoError(t, err)
+			schemaLocation3, err := graphql.LoadSchema(`
+				type Query {
+					node(id: ID!): Node
+				}
+
+				interface Node {
+					id: ID!
+				}
+
+				type Quux implements Node {
+					id: ID!
+					name: String!
+				}
+
+				type Corge implements Node {
+					id: ID!
+					name: String!
+				}
+
+			`)
+			require.NoError(t, err)
 			schemas := []*graphql.RemoteSchema{
 				// schema differences aren't important for this test
 				{URL: location0, Schema: schemaLocation0},
 				{URL: location1, Schema: schemaLocation1},
 				{URL: location2, Schema: schemaLocation2},
+				{URL: location3, Schema: schemaLocation3},
 			}
 			gateway, err := New(schemas)
 			require.NoError(t, err)
