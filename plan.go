@@ -793,9 +793,9 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 	nodeTypenameSpreads := ast.SelectionSet{}
 	nodeTypenameDefns := ast.FragmentDefinitionList{}
 	// a list of possible locations that able to resolve node.__typename
-	var nodeTypenameLocations [] string
+	var nodeTypenameLocations []string
 	// this ensures the current config.selection is within Query.node, and Query.node is handled by the gateway's own reoslver
-	isProcessingQueryNodeFields := config.parentLocation == internalSchemaLocation && len(config.insertionPoint) == 1 && config.insertionPoint[0] == "node"
+	isProcessingQueryNodeFields := config.parentLocation == internalSchemaLocation && len(config.insertionPoint) == 1 && config.insertionPoint[0] == fieldNameNode
 	// split each selection into groups of selection sets to be sent to a single service
 	for _, selection := range config.selection {
 		// each kind of selection contributes differently to the final selection set
@@ -812,11 +812,11 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 				ObjectDefinition: selection.ObjectDefinition,
 				SelectionSet:     selection.SelectionSet,
 			}
-		    // for a node.__typename field under Query operation, p.selectLocation cannot tell its precise location
+			// for a node.__typename field under Query operation, p.selectLocation cannot tell its precise location
 			// save into nodeTypenameField for later location determination
 			if config.parentType == typeNameNode && selection.Name == typenameField && isProcessingQueryNodeFields {
 				nodeTypenameField = field
-			} else{
+			} else {
 				// look up the location for this field
 				possibleLocations, err := config.locations.URLFor(config.parentType, selection.Name)
 				if err != nil {
@@ -862,16 +862,16 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 
 					// for a node.__typename field hide inside fragment spread, p.selectLocation cannot tell its precise location
 					// save fragemnts for later location determination
-					if field.Name == typenameField && isProcessingQueryNodeFields{
+					if field.Name == typenameField && isProcessingQueryNodeFields {
 						nodeTypenameSpreads = append(nodeTypenameSpreads, &ast.FragmentSpread{
 							Name:       selection.Name,
 							Directives: selection.Directives,
 						})
 						nodeTypenameDefns = append(nodeTypenameDefns, &ast.FragmentDefinition{
-								Name:          selection.Name,
-								TypeCondition: defn.TypeCondition,
-								SelectionSet:  ast.SelectionSet{field},
-							})
+							Name:          selection.Name,
+							TypeCondition: defn.TypeCondition,
+							SelectionSet:  ast.SelectionSet{field},
+						})
 					} else {
 						// look up the location of the field
 						fieldLocations, err := config.locations.URLFor(defn.TypeCondition, field.Name)
@@ -934,7 +934,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 					//	}
 					//
 					// like a direct node.__typename, its location can't be determined here, so save it for later
-					if fragmentSelection.Name == typenameField && selection.TypeCondition == typeNameNode && isProcessingQueryNodeFields{
+					if fragmentSelection.Name == typenameField && selection.TypeCondition == typeNameNode && isProcessingQueryNodeFields {
 						field := &ast.Field{
 							Name:             fragmentSelection.Name,
 							Alias:            fragmentSelection.Alias,
@@ -945,7 +945,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 							SelectionSet:     fragmentSelection.SelectionSet,
 						}
 						nodeTypenameField = field
-					} else{
+					} else {
 						// look up the location of the field
 						fieldLocations, err := config.locations.URLFor(selection.TypeCondition, fragmentSelection.Name)
 						if err != nil {
@@ -1193,7 +1193,7 @@ func plannerBuildQuery(ctx *PlanningContext, operationName, parentType string, v
 		}
 		operation.SelectionSet = ast.SelectionSet{
 			&ast.Field{
-				Name: "node",
+				Name: fieldNameNode,
 				Arguments: ast.ArgumentList{
 					&ast.Argument{
 						Name: "id",
