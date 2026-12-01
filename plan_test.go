@@ -2268,8 +2268,8 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 		query               string
 		expectedQueries     map[string][]string
 		expectedRemoteSteps int
-		removeLocation string
-		expectedError string
+		removeLocation      string
+		expectedError       string
 	}{
 		{
 			name: "include id and __typename in remote queries - Foo",
@@ -2744,6 +2744,20 @@ fragment Boo on Node {
 			name
 		}
 	}
+}`,
+			removeLocation: "Qux.name",
+			expectedError:  "could not find location for Qux.name",
+		},
+		{
+			name: "error when a fragment spread field has no location",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		...QuxName
+	}
+}
+
+fragment QuxName on Qux {
+	name
 }`,
 			removeLocation: "Qux.name",
 			expectedError:  "could not find location for Qux.name",
