@@ -862,7 +862,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 
 					// for a node.__typename field hide inside fragment spread, p.selectLocation cannot tell its precise location
 					// save fragemnts for later location determination
-					if field.Name == typenameField && isProcessingQueryNodeFields {
+					if defn.TypeCondition == typeNameNode && field.Name == typenameField && isProcessingQueryNodeFields {
 						nodeTypenameSpreads = append(nodeTypenameSpreads, &ast.FragmentSpread{
 							Name:       selection.Name,
 							Directives: selection.Directives,
