@@ -2260,15 +2260,19 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 	const (
 		location0 = "url0"
 		location1 = "url1"
+		location2 = "url2"
+		location3 = "url3"
 	)
 	tests := []struct {
 		name                string
 		query               string
 		expectedQueries     map[string][]string
 		expectedRemoteSteps int
+		removeLocation      string
+		expectedError       string
 	}{
 		{
-			name: "include id and __typename in remote queries",
+			name: "include id and __typename in remote queries - Foo",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		id
@@ -2304,6 +2308,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
@@ -2315,7 +2320,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 			},
 		},
 		{
-			name: "include id and omits __typename in remote queries",
+			name: "include id and omits __typename in remote queries - Foo",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		id
@@ -2360,7 +2365,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 			},
 		},
 		{
-			name: "include __typename and omits the id in remote queries",
+			name: "include __typename and omits the id in remote queries - Foo",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		__typename
@@ -2394,6 +2399,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
@@ -2405,7 +2411,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 			},
 		},
 		{
-			name: "keep @include(if: $showType) on __typename in remote queries",
+			name: "keep @include(if: $showType) on __typename in remote queries - Foo",
 			query: `query($id: ID!, $showType: Boolean!) {
 	node(id: $id) {
 		__typename @include(if: $showType)
@@ -2437,8 +2443,9 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 	}
 }
 `},
-				location1: {`query ($id: ID!) {
+				location1: {`query ($showType: Boolean!, $id: ID!) {
 	node(id: $id) {
+		__typename @include(if: $showType)
 		... on Foo {
 			baz {
 				name
@@ -2450,7 +2457,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 			},
 		},
 		{
-			name: "keep aliases for id and __typename in remote queries",
+			name: "keep aliases for id and __typename in remote queries - Foo",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		key: id
@@ -2486,6 +2493,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		kind: __typename
 		... on Foo {
 			baz {
 				name
@@ -2497,7 +2505,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 			},
 		},
 		{
-			name: "include id and __typename from an inline Node fragment in remote queries",
+			name: "include id and __typename from an inline Node fragment in remote queries - Foo",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		... on Node {
@@ -2526,9 +2534,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
-		... on Node {
-			__typename
-		}
+		__typename
 		... on Foo {
 			bar {
 				name
@@ -2539,6 +2545,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
@@ -2550,7 +2557,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 			},
 		},
 		{
-			name: "include id and __typename from an named Node fragment in remote queries",
+			name: "include id and __typename from an named Node fragment in remote queries - Foo",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		...Identity
@@ -2569,7 +2576,6 @@ fragment Identity on Node {
 	id
 	__typename
 }`,
-			expectedRemoteSteps: 3, // This *should* be reduced back down to 2. This is a duplicate query, and it seems to only appears because there's a fragment and not because the location is different.
 			expectedQueries: map[string][]string{
 				internalSchemaLocation: {`query ($id: ID!) {
 	node(id: $id) {
@@ -2579,13 +2585,11 @@ fragment Identity on Node {
 }
 fragment Identity on Node {
 	id
-	id
 }
 `},
-				location0: {
-					`query ($id: ID!) {
+				location0: {`query ($id: ID!) {
 	node(id: $id) {
-		... Identity
+		__typename
 		... on Foo {
 			bar {
 				name
@@ -2593,22 +2597,10 @@ fragment Identity on Node {
 		}
 	}
 }
-fragment Identity on Node {
-	__typename
-}
-`,
-					`query ($id: ID!) {
-	node(id: $id) {
-		... Identity
-	}
-}
-fragment Identity on Node {
-	__typename
-}
-`,
-				},
+`},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
@@ -2620,7 +2612,7 @@ fragment Identity on Node {
 			},
 		},
 		{
-			name: "include id and __typename in remote queries when a named fragment on Query",
+			name: "include id and __typename in remote queries when a named fragment on Query - Foo",
 			query: `query($id: ID!) {
 	...Boo
 }
@@ -2669,6 +2661,7 @@ fragment Boo on Node {
 	}
 }
 fragment Boo on Node {
+	__typename
 	... on Foo {
 		baz {
 			name
@@ -2677,6 +2670,90 @@ fragment Boo on Node {
 }
 `},
 			},
+		},
+		{
+			name: "include id and __typename in remote queries - Qux, Quuz and Corge",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		id
+		__typename
+		... on Qux {
+			name
+		}
+		... on Quuz {
+			name
+		}
+		... on Corge {
+			name
+		}
+	}
+}`,
+			expectedQueries: map[string][]string{
+				internalSchemaLocation: {`query ($id: ID!) {
+	node(id: $id) {
+		id
+		id
+	}
+}
+`},
+				location2: {`query ($id: ID!) {
+	node(id: $id) {
+		__typename
+		... on Qux {
+			name
+		}
+	}
+}
+`},
+				location3: {`query ($id: ID!) {
+	node(id: $id) {
+		__typename
+		... on Quuz {
+			name
+		}
+		... on Corge {
+			name
+		}
+	}
+}
+`},
+			},
+		},
+		{
+			name: "error when a vanilla field has no location",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		id
+	}
+}`,
+			removeLocation: "Node.id",
+			expectedError:  "could not find location for Node.id",
+		},
+		{
+			name: "error when a inline fragment field has no location",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		... on Qux {
+			name
+		}
+	}
+}`,
+			removeLocation: "Qux.name",
+			expectedError:  "could not find location for Qux.name",
+		},
+		{
+			name: "error when a fragment spread field has no location",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		...QuxName
+	}
+}
+
+fragment QuxName on Qux {
+	name
+}`,
+			removeLocation: "Qux.name",
+			expectedError:  "could not find location for Qux.name",
 		},
 	}
 	for _, tc := range tests {
@@ -2722,15 +2799,63 @@ fragment Boo on Node {
 				}
 			`)
 			require.NoError(t, err)
+			schemaLocation2, err := graphql.LoadSchema(`
+				type Query {
+					node(id: ID!): Node
+				}
+
+				interface Node {
+					id: ID!
+				}
+
+				type Qux implements Node {
+					id: ID!
+					name: String!
+				}
+
+			`)
+			require.NoError(t, err)
+			schemaLocation3, err := graphql.LoadSchema(`
+				type Query {
+					node(id: ID!): Node
+				}
+
+				interface Node {
+					id: ID!
+				}
+
+				type Quuz implements Node {
+					id: ID!
+					name: String!
+				}
+
+				type Corge implements Node {
+					id: ID!
+					name: String!
+				}
+
+			`)
+			require.NoError(t, err)
 			schemas := []*graphql.RemoteSchema{
 				// schema differences aren't important for this test
 				{URL: location0, Schema: schemaLocation0},
 				{URL: location1, Schema: schemaLocation1},
+				{URL: location2, Schema: schemaLocation2},
+				{URL: location3, Schema: schemaLocation3},
 			}
 			gateway, err := New(schemas)
 			require.NoError(t, err)
+			// remove the field's location mapping to reproduce the location missing error
+			// this error is a defensive check, likely will not happen
+			if tc.removeLocation != "" {
+				delete(gateway.fieldURLs, tc.removeLocation)
+			}
 
 			plans, err := gateway.GetPlans(&RequestContext{Context: t.Context(), Query: tc.query})
+			if tc.expectedError != "" {
+				require.EqualError(t, err, tc.expectedError)
+				return
+			}
 			require.NoError(t, err)
 			require.Len(t, plans, 1)
 

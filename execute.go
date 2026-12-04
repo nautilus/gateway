@@ -20,6 +20,9 @@ const (
 	typeNameSubscription = "Subscription"
 	typeNameNode         = "Node"
 
+	// fieldNameNode is the name of the Query.node field
+	fieldNameNode = "node"
+
 	// typenameField is the introspection field every selection set (including unions) may request
 	typenameField = "__typename"
 )
@@ -276,7 +279,7 @@ func executeOneStep(
 	if stripNode {
 		ctx.logger.Debug("Should strip node")
 		// get the result from the response that we have to stitch there
-		extractedResult, err := executorExtractValue(ctx, queryResult, []string{"node"})
+		extractedResult, err := executorExtractValue(ctx, queryResult, []string{fieldNameNode})
 		if err != nil {
 			return nil, nil, err
 		}
