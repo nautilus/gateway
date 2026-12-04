@@ -2672,7 +2672,7 @@ fragment Boo on Node {
 			},
 		},
 		{
-			name: "include id and __typename in remote queries - Qux, Quux and Corge",
+			name: "include id and __typename in remote queries - Qux, Quuz and Corge",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		id
@@ -2680,7 +2680,7 @@ fragment Boo on Node {
 		... on Qux {
 			name
 		}
-		... on Quux {
+		... on Quuz {
 			name
 		}
 		... on Corge {
@@ -2708,7 +2708,7 @@ fragment Boo on Node {
 				location3: {`query ($id: ID!) {
 	node(id: $id) {
 		__typename
-		... on Quux {
+		... on Quuz {
 			name
 		}
 		... on Corge {
@@ -2824,7 +2824,7 @@ fragment QuxName on Qux {
 					id: ID!
 				}
 
-				type Quux implements Node {
+				type Quuz implements Node {
 					id: ID!
 					name: String!
 				}

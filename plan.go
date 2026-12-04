@@ -782,7 +782,7 @@ func (p *MinQueriesPlanner) selectLocation(ctx *PlanningContext, fieldName strin
 	return possibleLocations[0]
 }
 
-func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *extractSelectionConfig, locationFields map[string]ast.SelectionSet, locationFragments map[string]ast.FragmentDefinitionList) error {
+func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *extractSelectionConfig, locationFields map[string]ast.SelectionSet) error {
 	// node.__typename can only appear at this layer, if not, skip processing
 	if !isProcessingQueryNodeFields(config) {
 		return nil
@@ -822,80 +822,79 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 			}
 
 			for _, fragmentSelection := range defn.SelectionSet {
-				switch fragmentSelection := fragmentSelection.(type) {
-				case *ast.Field:
-					// for a node.__typename field hide inside fragment spread, p.selectLocation cannot tell its precise location
-					// save into nodeTypenameField for later location determination
-					if defn.TypeCondition == typeNameNode && fragmentSelection.Name == typenameField {
-						nodeTypenameField = &ast.Field{
-							Name:             fragmentSelection.Name,
-							Alias:            fragmentSelection.Alias,
-							Directives:       fragmentSelection.Directives,
-							Arguments:        fragmentSelection.Arguments,
-							Definition:       fragmentSelection.Definition,
-							ObjectDefinition: fragmentSelection.ObjectDefinition,
-							SelectionSet:     fragmentSelection.SelectionSet,
-						}
+				// for a node.__typename field hide inside fragment spread, p.selectLocation cannot tell its precise location
+				// save into nodeTypenameField for later location determination
+				if field, ok := fragmentSelection.(*ast.Field); ok && defn.TypeCondition == typeNameNode && field.Name == typenameField {
+					nodeTypenameField = &ast.Field{
+						Name:             field.Name,
+						Alias:            field.Alias,
+						Directives:       field.Directives,
+						Arguments:        field.Arguments,
+						Definition:       field.Definition,
+						ObjectDefinition: field.ObjectDefinition,
+						SelectionSet:     field.SelectionSet,
 					}
 				}
 			}
 		case *ast.InlineFragment:
 			for _, fragmentSelection := range selection.SelectionSet {
-				switch fragmentSelection := fragmentSelection.(type) {
-				case *ast.Field:
-					// node.__typename field can hide inside a ... on Node inline fragment, e.g.
-					//
-					//	query($id: ID!) {
-					//		node(id: $id) {
-					//			... on Node {
-					//				__typename
-					//			}
-					//			... on Foo {
-					//				bar { name }
-					//			}
-					//		}
-					//	}
-					//
-					// like a direct node.__typename, a hidden __typename field's location can't be determined here, so save it for later
-					if fragmentSelection.Name == typenameField && selection.TypeCondition == typeNameNode {
-						nodeTypenameField = &ast.Field{
-							Name:             fragmentSelection.Name,
-							Alias:            fragmentSelection.Alias,
-							Directives:       fragmentSelection.Directives,
-							Arguments:        fragmentSelection.Arguments,
-							Definition:       fragmentSelection.Definition,
-							ObjectDefinition: fragmentSelection.ObjectDefinition,
-							SelectionSet:     fragmentSelection.SelectionSet,
-						}
-						continue
+				fragmentField, ok := fragmentSelection.(*ast.Field)
+				if !ok {
+					continue
+				}
+
+				// node.__typename field can hide inside a ... on Node inline fragment, e.g.
+				//
+				//	query($id: ID!) {
+				//		node(id: $id) {
+				//			... on Node {
+				//				__typename
+				//			}
+				//			... on Foo {
+				//				bar { name }
+				//			}
+				//		}
+				//	}
+				//
+				// like a direct node.__typename, a hidden __typename field's location can't be determined here, so save it for later
+				if fragmentField.Name == typenameField && selection.TypeCondition == typeNameNode {
+					nodeTypenameField = &ast.Field{
+						Name:             fragmentField.Name,
+						Alias:            fragmentField.Alias,
+						Directives:       fragmentField.Directives,
+						Arguments:        fragmentField.Arguments,
+						Definition:       fragmentField.Definition,
+						ObjectDefinition: fragmentField.ObjectDefinition,
+						SelectionSet:     fragmentField.SelectionSet,
 					}
+					continue
+				}
 
-					// look up the location of the field
-					fieldLocations, err := config.locations.URLFor(selection.TypeCondition, fragmentSelection.Name)
-					if err != nil {
-						return err
-					}
+				// look up the location of the field
+				fieldLocations, err := config.locations.URLFor(selection.TypeCondition, fragmentField.Name)
+				if err != nil {
+					return err
+				}
 
-					// respecting parent location priority
-					fieldLocation := p.selectLocation(ctx, fragmentSelection.Name, fieldLocations, config)
+				// respecting parent location priority
+				fieldLocation := p.selectLocation(ctx, fragmentField.Name, fieldLocations, config)
 
-					// collect every remote location that can potentially resolve node.__typename into nodeTypenameLocations.
-					// that means any location serving a field of a concrete type implementing Node, but not fragments on Node itself.
-					// given a schema where Foo and Baz implement Node:
-					//
-					//	type Foo implements Node { id: ID!, name: String }   # Foo.name is served by url0
-					//	type Baz implements Node { id: ID!, name: String }   # Baz.name is served by url1
-					//
-					//	node(id: $id) {
-					//		... on Foo { name }   # Foo implements Node, name is in url0 -> collect url0
-					//		... on Baz { name }   # Baz implements Node, name is in url1 -> collect url1
-					//		... on Node { id }    # type condition is Node itself -> skip
-					//	}
-					if selection.TypeCondition != typeNameNode && fieldLocation != internalSchemaLocation {
-						// the locations in nodeTypenameLocations must be unique, so skip any location that has already been collected
-						if !slices.Contains(nodeTypenameLocations, fieldLocation) {
-							nodeTypenameLocations = append(nodeTypenameLocations, fieldLocation)
-						}
+				// collect every remote location that can potentially resolve node.__typename into nodeTypenameLocations.
+				// that means any location serving a field of a concrete type implementing Node, but not fragments on Node itself.
+				// given a schema where Foo and Baz implement Node:
+				//
+				//	type Foo implements Node { id: ID!, name: String }   # Foo.name is served by url0
+				//	type Baz implements Node { id: ID!, name: String }   # Baz.name is served by url1
+				//
+				//	node(id: $id) {
+				//		... on Foo { name }   # Foo implements Node, name is in url0 -> collect url0
+				//		... on Baz { name }   # Baz implements Node, name is in url1 -> collect url1
+				//		... on Node { id }    # type condition is Node itself -> skip
+				//	}
+				if selection.TypeCondition != typeNameNode && fieldLocation != internalSchemaLocation {
+					// the locations in nodeTypenameLocations must be unique, so skip any location that has already been collected
+					if !slices.Contains(nodeTypenameLocations, fieldLocation) {
+						nodeTypenameLocations = append(nodeTypenameLocations, fieldLocation)
 					}
 				}
 			}
@@ -924,7 +923,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 	locationFragments := map[string]ast.FragmentDefinitionList{}
 
 	// add node.__typename to every location that can possibly resolve it before grouping other fields
-	if err := p.appendNodeTypename(ctx, config, locationFields, locationFragments); err != nil {
+	if err := p.appendNodeTypename(ctx, config, locationFields); err != nil {
 		return nil, nil, err
 	}
 
@@ -945,7 +944,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 				SelectionSet:     selection.SelectionSet,
 			}
 
-			// skip due to node.__typename has already been added to its locations by processNodeTypename
+			// skip due to node.__typename has already been added to its locations by appendNodeTypename
 			if config.parentType == typeNameNode && selection.Name == typenameField && isProcessingQueryNodeFields(config) {
 				continue
 			}
@@ -991,7 +990,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 						SelectionSet:     fragmentSelection.SelectionSet,
 					}
 
-					// skip due to node.__typename has already been added to its locations by processNodeTypename
+					// skip due to node.__typename has already been added to its locations by appendNodeTypename
 					if defn.TypeCondition == typeNameNode && field.Name == typenameField && isProcessingQueryNodeFields(config) {
 						continue
 					}
@@ -1041,7 +1040,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 			for _, fragmentSelection := range selection.SelectionSet {
 				switch fragmentSelection := fragmentSelection.(type) {
 				case *ast.Field:
-					// skip due to node.__typename has already been added to its locations by processNodeTypename
+					// skip due to node.__typename has already been added to its locations by appendNodeTypename
 					if selection.TypeCondition == typeNameNode && fragmentSelection.Name == typenameField && isProcessingQueryNodeFields(config) {
 						continue
 					}
