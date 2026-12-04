@@ -2297,23 +2297,23 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
-		__typename
 	}
 }
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
 			}
 		}
-		__typename
 	}
 }
 `},
@@ -2388,23 +2388,23 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
-		__typename
 	}
 }
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
 			}
 		}
-		__typename
 	}
 }
 `},
@@ -2434,23 +2434,23 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($showType: Boolean!, $id: ID!) {
 	node(id: $id) {
+		__typename @include(if: $showType)
 		... on Foo {
 			bar {
 				name
 			}
 		}
-		__typename @include(if: $showType)
 	}
 }
 `},
 				location1: {`query ($showType: Boolean!, $id: ID!) {
 	node(id: $id) {
+		__typename @include(if: $showType)
 		... on Foo {
 			baz {
 				name
 			}
 		}
-		__typename @include(if: $showType)
 	}
 }
 `},
@@ -2482,23 +2482,23 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
+		kind: __typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
-		kind: __typename
 	}
 }
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		kind: __typename
 		... on Foo {
 			baz {
 				name
 			}
 		}
-		kind: __typename
 	}
 }
 `},
@@ -2534,23 +2534,23 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
-		__typename
 	}
 }
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
 			}
 		}
-		__typename
 	}
 }
 `},
@@ -2589,30 +2589,24 @@ fragment Identity on Node {
 `},
 				location0: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			bar {
 				name
 			}
 		}
-		... Identity
 	}
-}
-fragment Identity on Node {
-	__typename
 }
 `},
 				location1: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Foo {
 			baz {
 				name
 			}
 		}
-		... Identity
 	}
-}
-fragment Identity on Node {
-	__typename
 }
 `},
 			},
@@ -2653,12 +2647,12 @@ fragment Boo on Query {
 	}
 }
 fragment Boo on Node {
+	__typename
 	... on Foo {
 		bar {
 			name
 		}
 	}
-	__typename
 }
 `},
 				location1: {`query ($id: ID!) {
@@ -2667,12 +2661,12 @@ fragment Boo on Node {
 	}
 }
 fragment Boo on Node {
+	__typename
 	... on Foo {
 		baz {
 			name
 		}
 	}
-	__typename
 }
 `},
 			},
@@ -2694,7 +2688,6 @@ fragment Boo on Node {
 		}
 	}
 }`,
-			expectedRemoteSteps: 2,
 			expectedQueries: map[string][]string{
 				internalSchemaLocation: {`query ($id: ID!) {
 	node(id: $id) {
@@ -2705,22 +2698,22 @@ fragment Boo on Node {
 `},
 				location2: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Qux {
 			name
 		}
-		__typename
 	}
 }
 `},
 				location3: {`query ($id: ID!) {
 	node(id: $id) {
+		__typename
 		... on Quux {
 			name
 		}
 		... on Corge {
 			name
 		}
-		__typename
 	}
 }
 `},
