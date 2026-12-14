@@ -393,6 +393,12 @@ func mergeDirectives(previousDefinition *ast.DirectiveDefinition, newDefinition 
 		return nil, fmt.Errorf("conflict in locations: %w", err)
 	}
 
+	// Every service declares the spec's own directives, and spec versions
+	// differ in their arguments (@deprecated's reason is String or String!).
+	if isBuiltInDirective(result.Name) {
+		return &result, nil
+	}
+
 	// make sure the 2 definitions take the same arguments
 	result.Arguments, err = mergeArgumentDefinitionList(result.Arguments, newDefinition.Arguments, result.Position.Src.BuiltIn)
 	if err != nil {
