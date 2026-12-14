@@ -1585,6 +1585,33 @@ type Query {
 	}
 }
 
+func TestMergeSchema_builtInDirectiveArguments(t *testing.T) {
+	t.Parallel()
+	// Newer versions of the spec declare the reason of @deprecated as non-null,
+	// and graphql-go >= 1.10.0 follows them. Other servers still send a nullable one.
+	const (
+		nullable = `directive @deprecated(reason: String = "No longer supported") on ENUM_VALUE | FIELD_DEFINITION`
+		nonNull  = `directive @deprecated(reason: String! = "No longer supported") on ENUM_VALUE | FIELD_DEFINITION`
+	)
+	for _, tc := range []struct {
+		description      string
+		schema1, schema2 string
+		expectReasonType string
+	}{
+		{"nullable first", nullable, nonNull, "String"},
+		{"non-null first", nonNull, nullable, "String!"},
+	} {
+		t.Run(tc.description, func(t *testing.T) {
+			t.Parallel()
+			schema, err := graphql.LoadSchema(tc.schema1)
+			require.NoError(t, err)
+			schema, err = testMergeSchemas(t, schema, tc.schema2)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectReasonType, schema.Directives["deprecated"].Arguments.ForName("reason").Type.String())
+		})
+	}
+}
+
 func TestMergeSchema_directives(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
