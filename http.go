@@ -2,7 +2,6 @@ package gateway
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -115,7 +114,9 @@ func (g *Gateway) GraphQLHandler(w http.ResponseWriter, r *http.Request) {
 					response, _ = json.Marshal(formatErrors(err))
 				}
 			}
-			emitResponse(w, http.StatusBadRequest, string(response))
+			if writeErr := emitResponse(w, http.StatusBadRequest, response); writeErr != nil {
+				g.logger.Warn("Failed to write response:", writeErr.Error())
+			}
 			return
 		}
 
@@ -145,7 +146,9 @@ func (g *Gateway) GraphQLHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// send the result to the user
-	emitResponse(w, statusCode, string(response))
+	if err := emitResponse(w, statusCode, response); err != nil {
+		g.logger.Warn("Failed to write response:", err.Error())
+	}
 }
 
 func (g *Gateway) setResultFunc(opNum int, results []map[string]interface{}, opMutex *sync.Mutex) setResultFunc {
@@ -405,10 +408,11 @@ func injectFile(operations []*HTTPOperation, file graphql.Upload, paths []string
 	return nil
 }
 
-func emitResponse(w http.ResponseWriter, code int, response string) {
+func emitResponse(w http.ResponseWriter, code int, response []byte) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	fmt.Fprint(w, response)
+	_, err := w.Write(response)
+	return err
 }
 
 // PlaygroundHandler returns a combined UI and API http.HandlerFunc.
