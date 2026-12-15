@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1556,4 +1557,80 @@ func TestGraphQLHandler_OptionsMethod(t *testing.T) {
     }
   ]
 }`, response.Body.String())
+}
+
+// brokenResponseWriter is a response writer whose client has gone away
+type brokenResponseWriter struct {
+	*httptest.ResponseRecorder
+}
+
+func (brokenResponseWriter) Write([]byte) (int, error) {
+	return 0, errors.New("broken pipe")
+}
+
+// warningRecorder is a logger that remembers what it was asked to warn about
+type warningRecorder struct {
+	*DefaultLogger
+	mutex    sync.Mutex
+	warnings []string
+}
+
+func (l *warningRecorder) Warn(args ...interface{}) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	l.warnings = append(l.warnings, fmt.Sprint(args...))
+}
+
+func TestGraphQLHandler_failedWrite(t *testing.T) {
+	t.Parallel()
+	schema, err := graphql.LoadSchema(`
+		type Query {
+			allUsers: [String!]!
+		}
+	`)
+	assert.NoError(t, err)
+
+	for _, tc := range []struct {
+		description string
+		query       string
+		wantStatus  int
+	}{
+		{
+			description: "result of a query",
+			query:       `{ allUsers }`,
+			wantStatus:  http.StatusOK,
+		},
+		{
+			description: "error for a query that cannot be planned",
+			query:       `{ doesNotExist }`,
+			wantStatus:  http.StatusBadRequest,
+		},
+	} {
+		t.Run(tc.description, func(t *testing.T) {
+			t.Parallel()
+			logger := &warningRecorder{DefaultLogger: &DefaultLogger{}}
+			gateway, err := New(
+				[]*graphql.RemoteSchema{{Schema: schema, URL: "url1"}},
+				WithLogger(logger),
+				WithExecutor(ExecutorFunc(func(*ExecutionContext) (map[string]interface{}, error) {
+					return map[string]interface{}{"allUsers": []string{"alice"}}, nil
+				})),
+			)
+			if err != nil {
+				t.Error(err.Error())
+				return
+			}
+
+			body, err := json.Marshal(map[string]string{"query": tc.query})
+			assert.NoError(t, err)
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/graphql", bytes.NewReader(body))
+			response := brokenResponseWriter{httptest.NewRecorder()}
+
+			gateway.GraphQLHandler(response, request)
+
+			// the status is sent before the body, so the client still got that
+			assert.Equal(t, tc.wantStatus, response.Code)
+			assert.Equal(t, []string{"Failed to write response:broken pipe"}, logger.warnings)
+		})
+	}
 }
