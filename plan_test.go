@@ -2557,7 +2557,7 @@ func TestPlanQuery_completeNodeFields(t *testing.T) {
 			},
 		},
 		{
-			name: "include id and __typename from an named Node fragment in remote queries - Foo",
+			name: "include id and __typename from a named Node fragment in remote queries - Foo",
 			query: `query($id: ID!) {
 	node(id: $id) {
 		...Identity
@@ -2596,6 +2596,55 @@ fragment Identity on Node {
 			}
 		}
 	}
+}
+`},
+				location1: {`query ($id: ID!) {
+	node(id: $id) {
+		__typename
+		... on Foo {
+			baz {
+				name
+			}
+		}
+	}
+}
+`},
+			},
+		},
+		{
+			name: "include id and __typename from nested named Node fragments in remote queries - Foo",
+			query: `query($id: ID!) {
+	node(id: $id) {
+		...Outer
+		... on Foo {
+			baz {
+				name
+			}
+		}
+	}
+}
+
+fragment Outer on Node {
+	...Identity
+}
+
+fragment Identity on Node {
+	id
+	__typename
+}`,
+			expectedRemoteSteps: 1,
+			expectedQueries: map[string][]string{
+				internalSchemaLocation: {`query ($id: ID!) {
+	node(id: $id) {
+		... Outer
+		id
+	}
+}
+fragment Identity on Node {
+	id
+}
+fragment Outer on Node {
+	... Identity
 }
 `},
 				location1: {`query ($id: ID!) {

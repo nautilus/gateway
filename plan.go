@@ -788,7 +788,8 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 		return nil
 	}
 	// node.__typename field is not like other fields, there isn't a single location p.selectLocation could choose
-	// we append this field to all the possible locations, and the backend itself will decide
+	// we append this field to all the possible locations, and the backend itself will return approprite responses, the executor will later merge those responses
+	// to return one and only one typename
 	var nodeTypenameField *ast.Field
 	// a list of possible locations that able to resolve node.__typename
 	var nodeTypenameLocations []string
@@ -797,7 +798,7 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 		case *ast.Field:
 			// for a node.__typename field under Query operation, p.selectLocation cannot tell its precise location
 			// save into nodeTypenameField for later location determination
-			if config.parentType == typeNameNode && selection.Name == typenameField {
+			if config.parentType == typeNameNode && selection.Name == typenameField && isProcessingQueryNodeFields(config){
 				nodeTypenameField = &ast.Field{
 					Name:             selection.Name,
 					Alias:            selection.Alias,
@@ -824,7 +825,7 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 			for _, fragmentSelection := range defn.SelectionSet {
 				// for a node.__typename field hide inside fragment spread, p.selectLocation cannot tell its precise location
 				// save into nodeTypenameField for later location determination
-				if field, ok := fragmentSelection.(*ast.Field); ok && defn.TypeCondition == typeNameNode && field.Name == typenameField {
+				if field, ok := fragmentSelection.(*ast.Field); ok && defn.TypeCondition == typeNameNode && field.Name == typenameField && isProcessingQueryNodeFields(config) {
 					nodeTypenameField = &ast.Field{
 						Name:             field.Name,
 						Alias:            field.Alias,
@@ -857,7 +858,7 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 				//	}
 				//
 				// like a direct node.__typename, a hidden __typename field's location can't be determined here, so save it for later
-				if fragmentField.Name == typenameField && selection.TypeCondition == typeNameNode {
+				if fragmentField.Name == typenameField && selection.TypeCondition == typeNameNode && isProcessingQueryNodeFields(config){
 					nodeTypenameField = &ast.Field{
 						Name:             fragmentField.Name,
 						Alias:            fragmentField.Alias,
@@ -867,7 +868,6 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 						ObjectDefinition: fragmentField.ObjectDefinition,
 						SelectionSet:     fragmentField.SelectionSet,
 					}
-					continue
 				}
 
 				// look up the location of the field
@@ -944,7 +944,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 				SelectionSet:     selection.SelectionSet,
 			}
 
-			// skip due to node.__typename has already been added to its locations by appendNodeTypename
+			// skip due to node.__typename has already been previously added to its locations by appendNodeTypename
 			if config.parentType == typeNameNode && selection.Name == typenameField && isProcessingQueryNodeFields(config) {
 				continue
 			}
@@ -990,7 +990,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 						SelectionSet:     fragmentSelection.SelectionSet,
 					}
 
-					// skip due to node.__typename has already been added to its locations by appendNodeTypename
+					// skip due to node.__typename has already been previously added to its locations by appendNodeTypename
 					if defn.TypeCondition == typeNameNode && field.Name == typenameField && isProcessingQueryNodeFields(config) {
 						continue
 					}
@@ -1040,7 +1040,7 @@ func (p *MinQueriesPlanner) groupSelectionSet(ctx *PlanningContext, config *extr
 			for _, fragmentSelection := range selection.SelectionSet {
 				switch fragmentSelection := fragmentSelection.(type) {
 				case *ast.Field:
-					// skip due to node.__typename has already been added to its locations by appendNodeTypename
+					// skip due to node.__typename has already been previously added to its locations by appendNodeTypename
 					if selection.TypeCondition == typeNameNode && fragmentSelection.Name == typenameField && isProcessingQueryNodeFields(config) {
 						continue
 					}
