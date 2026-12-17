@@ -2472,6 +2472,57 @@ func TestFindInsertionPoint_stitchIntoObject(t *testing.T) {
 	assert.Empty(t, missingIDPoints)
 }
 
+func TestFindInsertionPoint_listEntryMissingID(t *testing.T) {
+	t.Parallel()
+	// the last point of the plan is the list itself, so each entry needs an id
+	planInsertionPoint := []string{"users", "photoGallery"}
+
+	// pretend we are in the middle of stitching a larger object
+	startingPoint := [][]string{{"users:0"}}
+
+	// photo 1 has no id, so only photo 0 and photo 2 become insertion points
+	finalInsertionPoint := [][]string{
+		{"users:0", "photoGallery:0#1"},
+		{"users:0", "photoGallery:2#3"},
+	}
+	expectedMissingIDPoints := [][]string{
+		{"users:0", "photoGallery:1"},
+	}
+
+	// the selection we're going to make
+	stepSelectionSet := ast.SelectionSet{
+		&ast.Field{
+			Name: "photoGallery",
+			Definition: &ast.FieldDefinition{
+				Type: ast.ListType(ast.NamedType("Photo", &ast.Position{}), &ast.Position{}),
+			},
+			SelectionSet: ast.SelectionSet{
+				&ast.Field{
+					Name: "id",
+					Definition: &ast.FieldDefinition{
+						Type: ast.NamedType("ID", &ast.Position{}),
+					},
+				},
+			},
+		},
+	}
+
+	// the result of the step
+	result := execresult.NewObjectFromMap(map[string]interface{}{
+		"photoGallery": []interface{}{
+			map[string]interface{}{"id": "1"},
+			map[string]interface{}{},
+			map[string]interface{}{"id": "3"},
+		},
+	})
+
+	generatedPoint, missingIDPoints, err := executorFindInsertionPoints(&ExecutionContext{logger: &DefaultLogger{}}, planInsertionPoint, stepSelectionSet, result, startingPoint, nil)
+	require.NoError(t, err)
+
+	assert.Equal(t, finalInsertionPoint, generatedPoint)
+	assert.Equal(t, expectedMissingIDPoints, missingIDPoints)
+}
+
 func TestSingleObjectWithColonInID(t *testing.T) {
 	t.Parallel()
 	source := make(map[string]interface{})

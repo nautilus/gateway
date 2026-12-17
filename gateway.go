@@ -123,7 +123,7 @@ func (g *Gateway) internalSchema() (*ast.Schema, error) {
 
 	// then we have to add any query fields we have
 	for _, field := range g.queryFields {
-		if field.Name != "node" { // skip internal Query field name
+		if field.Name != fieldNameNode { // skip internal Query field name
 			schema.Query.Fields = append(schema.Query.Fields, &ast.FieldDefinition{
 				Name:      field.Name,
 				Type:      field.Type,
@@ -302,7 +302,7 @@ func WithLogger(l Logger) Option {
 
 func makeNodeField() *QueryField {
 	return &QueryField{
-		Name: "node",
+		Name: fieldNameNode,
 		Type: ast.NamedType(typeNameNode, &ast.Position{}),
 		Arguments: ast.ArgumentDefinitionList{
 			&ast.ArgumentDefinition{
