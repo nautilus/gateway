@@ -810,32 +810,14 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 				}
 			}
 		case *ast.FragmentSpread:
-			// look up if we already have a definition for this fragment in the step
-			defn := config.step.FragmentDefinitions.ForName(selection.Name)
-
-			// if we don't have it
-			if defn == nil {
-				// look in the operation
-				defn = config.plan.FragmentDefinitions.ForName(selection.Name)
-				if defn == nil {
-					return fmt.Errorf("could not find definition for directive: %s", selection.Name)
-				}
+			// for a node.__typename field hide inside fragment spread, p.selectLocation cannot tell its precise location
+			// save into nodeTypenameField for later location determination
+			found, err := findNodeTypenameInFragmentSpread(config, selection.Name)
+			if err != nil {
+				return err
 			}
-
-			for _, fragmentSelection := range defn.SelectionSet {
-				// for a node.__typename field hide inside fragment spread, p.selectLocation cannot tell its precise location
-				// save into nodeTypenameField for later location determination
-				if field, ok := fragmentSelection.(*ast.Field); ok && defn.TypeCondition == typeNameNode && field.Name == typenameField && isProcessingQueryNodeFields(config) {
-					nodeTypenameField = &ast.Field{
-						Name:             field.Name,
-						Alias:            field.Alias,
-						Directives:       field.Directives,
-						Arguments:        field.Arguments,
-						Definition:       field.Definition,
-						ObjectDefinition: field.ObjectDefinition,
-						SelectionSet:     field.SelectionSet,
-					}
-				}
+			if found != nil {
+				nodeTypenameField = found
 			}
 		case *ast.InlineFragment:
 			for _, fragmentSelection := range selection.SelectionSet {
@@ -857,7 +839,7 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 				//		}
 				//	}
 				//
-				// like a direct node.__typename, a hidden __typename field's location can't be determined here, so save it for later
+				// like a direct field under node, a hidden __typename field's location can't be determined here, so save it for later execution
 				if fragmentField.Name == typenameField && selection.TypeCondition == typeNameNode && isProcessingQueryNodeFields(config){
 					nodeTypenameField = &ast.Field{
 						Name:             fragmentField.Name,
@@ -870,7 +852,7 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 					}
 				}
 
-				// look up the location of the field
+				// look up the location of the field, a locatio that can resolve given implementation of node interface
 				fieldLocations, err := config.locations.URLFor(selection.TypeCondition, fragmentField.Name)
 				if err != nil {
 					return err
@@ -910,6 +892,48 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 		}
 	}
 	return nil
+}
+
+func findNodeTypenameInFragmentSpread(config *extractSelectionConfig, fragmentName string) (*ast.Field, error) {
+	// look up if we already have a definition for this fragment in the step
+	defn := config.step.FragmentDefinitions.ForName(fragmentName)
+
+	// if we don't have it
+	if defn == nil {
+		// look in the operation
+		defn = config.plan.FragmentDefinitions.ForName(fragmentName)
+		if defn == nil {
+			return nil, fmt.Errorf("could not find definition for directive: %s", fragmentName)
+		}
+	}
+
+	var nodeTypenameField *ast.Field
+	for _, fragmentSelection := range defn.SelectionSet {
+		switch fragmentSelection := fragmentSelection.(type) {
+		case *ast.Field:
+			if defn.TypeCondition == typeNameNode && fragmentSelection.Name == typenameField && isProcessingQueryNodeFields(config) {
+				nodeTypenameField = &ast.Field{
+					Name:             fragmentSelection.Name,
+					Alias:            fragmentSelection.Alias,
+					Directives:       fragmentSelection.Directives,
+					Arguments:        fragmentSelection.Arguments,
+					Definition:       fragmentSelection.Definition,
+					ObjectDefinition: fragmentSelection.ObjectDefinition,
+					SelectionSet:     fragmentSelection.SelectionSet,
+				}
+			}
+		case *ast.FragmentSpread:
+			// search recursively, considering an edge case that typename can hide nested defined fragment spreads
+			found, err := findNodeTypenameInFragmentSpread(config, fragmentSelection.Name)
+			if err != nil {
+				return nil, err
+			}
+			if found != nil {
+				nodeTypenameField = found
+			}
+		}
+	}
+	return nodeTypenameField, nil
 }
 
 // isProcessingQueryNodeFields returns true if the current config.selection is within Query.node, and Query.node is handled by the gateway's own reoslver
