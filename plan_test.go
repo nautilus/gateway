@@ -903,6 +903,23 @@ func TestPlanQuery_scrubFields(t *testing.T) {
 	locations.RegisterURL("User", "id", catLocation, userLocation)
 	locations.RegisterURL("CatPhoto", "URL", catLocation)
 
+	t.Run("Scrubbing uses each operation's selection", func(t *testing.T) {
+		t.Parallel()
+		plans, err := (&MinQueriesPlanner{}).Plan(&PlanningContext{
+			Query: `
+				query First { first: allUsers { id favoriteCatSpecies } }
+				query Second { second: allUsers { favoriteCatSpecies } }
+			`,
+			Schema:    schema,
+			Locations: locations,
+			Gateway:   &Gateway{logger: &DefaultLogger{}},
+		})
+		require.NoError(t, err)
+		require.Len(t, plans, 2)
+		assert.Empty(t, plans[0].FieldsToScrub["id"])
+		assert.Equal(t, [][]string{{"second"}}, plans[1].FieldsToScrub["id"])
+	})
+
 	t.Run("Multiple Step Scrubbing", func(t *testing.T) {
 		t.Parallel()
 		plans, err := (&MinQueriesPlanner{}).Plan(&PlanningContext{
