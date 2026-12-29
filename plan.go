@@ -798,7 +798,7 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 		case *ast.Field:
 			// for a node.__typename field under Query operation, p.selectLocation cannot tell its precise location
 			// save into nodeTypenameField for later location determination
-			if config.parentType == typeNameNode && selection.Name == typenameField && isProcessingQueryNodeFields(config){
+			if config.parentType == typeNameNode && selection.Name == typenameField && isProcessingQueryNodeFields(config) {
 				nodeTypenameField = &ast.Field{
 					Name:             selection.Name,
 					Alias:            selection.Alias,
@@ -840,7 +840,7 @@ func (p *MinQueriesPlanner) appendNodeTypename(ctx *PlanningContext, config *ext
 				//	}
 				//
 				// like a direct field under node, a hidden __typename field's location can't be determined here, so save it for later execution
-				if fragmentField.Name == typenameField && selection.TypeCondition == typeNameNode && isProcessingQueryNodeFields(config){
+				if fragmentField.Name == typenameField && selection.TypeCondition == typeNameNode && isProcessingQueryNodeFields(config) {
 					nodeTypenameField = &ast.Field{
 						Name:             fragmentField.Name,
 						Alias:            fragmentField.Alias,
